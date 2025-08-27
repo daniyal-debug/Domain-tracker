@@ -1,0 +1,281 @@
+'use client'
+
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { 
+  Download, 
+  FileText, 
+  Table as TableIcon, 
+  Code,
+  CheckCircle
+} from 'lucide-react'
+
+interface Domain {
+  id: string
+  domain_name: string
+  ssl_expiry: string | null
+  domain_expiry: string | null
+  last_checked: string
+  created_at: string
+}
+
+interface DomainExportProps {
+  domains: Domain[]
+}
+
+export default function DomainExport({ domains }: DomainExportProps) {
+  const [exporting, setExporting] = useState<string | null>(null)
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return 'N/A'
+    return new Date(dateString).toLocaleDateString()
+  }
+
+  const getDaysUntilExpiry = (dateString: string | null) => {
+    if (!dateString) return null
+    const days = Math.ceil((new Date(dateString).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    return days
+  }
+
+  const getStatus = (dateString: string | null) => {
+    const days = getDaysUntilExpiry(dateString)
+    if (days === null) return 'Unknown'
+    if (days <= 0) return 'Expired'
+    if (days <= 7) return 'Critical'
+    if (days <= 30) return 'Warning'
+    return 'Safe'
+  }
+
+  const exportToCSV = () => {
+    setExporting('csv')
+    
+    const headers = [
+      'Domain',
+      'SSL Expiry',
+      'SSL Status',
+      'SSL Days Until Expiry',
+      'Domain Expiry',
+      'Domain Status', 
+      'Domain Days Until Expiry',
+      'Last Checked',
+      'Added Date'
+    ]
+
+    const rows = domains.map(domain => [
+      domain.domain_name,
+      formatDate(domain.ssl_expiry),
+      getStatus(domain.ssl_expiry),
+      getDaysUntilExpiry(domain.ssl_expiry) || 'N/A',
+      formatDate(domain.domain_expiry),
+      getStatus(domain.domain_expiry),
+      getDaysUntilExpiry(domain.domain_expiry) || 'N/A',
+      formatDate(domain.last_checked),
+      formatDate(domain.created_at)
+    ])
+
+    const csvContent = [headers, ...rows]
+      .map(row => row.map(cell => `"${cell}"`).join(','))
+      .join('\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `domains-export-${new Date().toISOString().split('T')[0]}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    
+    setTimeout(() => setExporting(null), 1000)
+  }
+
+  const exportToJSON = () => {
+    setExporting('json')
+    
+    const exportData = {
+      exported_at: new Date().toISOString(),
+      total_domains: domains.length,
+      domains: domains.map(domain => ({
+        domain_name: domain.domain_name,
+        ssl_expiry: domain.ssl_expiry,
+        ssl_status: getStatus(domain.ssl_expiry),
+        ssl_days_until_expiry: getDaysUntilExpiry(domain.ssl_expiry),
+        domain_expiry: domain.domain_expiry,
+        domain_status: getStatus(domain.domain_expiry),
+        domain_days_until_expiry: getDaysUntilExpiry(domain.domain_expiry),
+        last_checked: domain.last_checked,
+        created_at: domain.created_at
+      }))
+    }
+
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `domains-export-${new Date().toISOString().split('T')[0]}.json`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    
+    setTimeout(() => setExporting(null), 1000)
+  }
+
+  const exportToMarkdown = () => {
+    setExporting('markdown')
+    
+    const markdownContent = `# Domain Monitoring Report
+
+**Generated:** ${new Date().toLocaleDateString()}  
+**Total Domains:** ${domains.length}
+
+## Summary
+
+${domains.map(domain => {
+  const sslDays = getDaysUntilExpiry(domain.ssl_expiry)
+  const domainDays = getDaysUntilExpiry(domain.domain_expiry)
+  
+  return `### ${domain.domain_name}
+
+- **SSL Certificate:** ${formatDate(domain.ssl_expiry)} (${getStatus(domain.ssl_expiry)})
+- **Domain Registration:** ${formatDate(domain.domain_expiry)} (${getStatus(domain.domain_expiry)})
+- **Last Checked:** ${formatDate(domain.last_checked)}
+
+`
+}).join('')}
+
+## Detailed Table
+
+| Domain | SSL Expiry | SSL Status | Domain Expiry | Domain Status | Last Checked |
+|--------|------------|------------|---------------|---------------|--------------|
+${domains.map(domain => 
+  `| ${domain.domain_name} | ${formatDate(domain.ssl_expiry)} | ${getStatus(domain.ssl_expiry)} | ${formatDate(domain.domain_expiry)} | ${getStatus(domain.domain_expiry)} | ${formatDate(domain.last_checked)} |`
+).join('\n')}
+
+---
+*Report generated by Domain & SSL Tracker*
+`
+
+    const blob = new Blob([markdownContent], { type: 'text/markdown' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `domains-report-${new Date().toISOString().split('T')[0]}.md`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    
+    setTimeout(() => setExporting(null), 1000)
+  }
+
+  if (domains.length === 0) {
+    return null
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Download className="h-5 w-5" />
+          Export Data
+        </CardTitle>
+        <CardDescription>
+          Download your domain monitoring data in various formats
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <TableIcon className="h-4 w-4 text-green-600" />
+              <span className="font-medium">CSV Format</span>
+              <Badge variant="secondary">Excel Compatible</Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Spreadsheet format perfect for Excel, Google Sheets, or data analysis
+            </p>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={exportToCSV}
+              disabled={exporting === 'csv'}
+              className="w-full"
+            >
+              {exporting === 'csv' ? (
+                <CheckCircle className="h-4 w-4 mr-2" />
+              ) : (
+                <Download className="h-4 w-4 mr-2" />
+              )}
+              {exporting === 'csv' ? 'Exported!' : 'Export CSV'}
+            </Button>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Code className="h-4 w-4 text-blue-600" />
+              <span className="font-medium">JSON Format</span>
+              <Badge variant="secondary">API Ready</Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Structured data format ideal for developers and API integrations
+            </p>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={exportToJSON}
+              disabled={exporting === 'json'}
+              className="w-full"
+            >
+              {exporting === 'json' ? (
+                <CheckCircle className="h-4 w-4 mr-2" />
+              ) : (
+                <Download className="h-4 w-4 mr-2" />
+              )}
+              {exporting === 'json' ? 'Exported!' : 'Export JSON'}
+            </Button>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-purple-600" />
+              <span className="font-medium">Markdown Report</span>
+              <Badge variant="secondary">Human Readable</Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Formatted report perfect for documentation and sharing
+            </p>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={exportToMarkdown}
+              disabled={exporting === 'markdown'}
+              className="w-full"
+            >
+              {exporting === 'markdown' ? (
+                <CheckCircle className="h-4 w-4 mr-2" />
+              ) : (
+                <Download className="h-4 w-4 mr-2" />
+              )}
+              {exporting === 'markdown' ? 'Exported!' : 'Export Report'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-6 p-4 bg-gray-50 rounded-lg">
+          <h4 className="font-medium text-gray-900 mb-2">Export includes:</h4>
+          <ul className="text-sm text-gray-600 space-y-1">
+            <li>• Domain names and expiry dates</li>
+            <li>• SSL certificate status and expiry</li>
+            <li>• Days until expiry calculations</li>
+            <li>• Last check timestamps</li>
+            <li>• Color-coded status indicators</li>
+          </ul>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
